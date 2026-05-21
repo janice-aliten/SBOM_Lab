@@ -1,0 +1,26 @@
+# Local secrets
+.env
+*.local
+
+# Generated evidence output
+# Keep folder placeholders only.
+evidence/sbom/*
+!evidence/sbom/.gitkeep
+evidence/audit/*
+!evidence/audit/.gitkeep
+evidence/screenshots/*
+!evidence/screenshots/.gitkeep
+evidence/logs/*
+!evidence/logs/.gitkeep
+
+# Python local files
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

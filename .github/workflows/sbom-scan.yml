@@ -1,0 +1,74 @@
+name: SBOM Lab Evidence
+
+on:
+  push:
+    paths:
+      - 'samples/python/*.txt'
+      - 'requirements-tools.txt'
+      - '.github/workflows/sbom-scan.yml'
+  workflow_dispatch:
+
+jobs:
+  generate-evidence:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lab tools
+        run: python -m pip install --quiet --no-cache-dir -r requirements-tools.txt
+
+      - name: Generate CycloneDX SBOM files
+        run: |
+          mkdir -p evidence/sbom
+          python -m cyclonedx_py requirements samples/python/requirements-before.txt --of JSON --outfile evidence/sbom/python-before.cdx.json
+          python -m cyclonedx_py requirements samples/python/requirements-after.txt --of JSON --outfile evidence/sbom/python-after.cdx.json
+
+      - name: Run pip-audit evidence scan
+        run: |
+          mkdir -p evidence/audit
+          set +e
+          python -m pip_audit -r samples/python/requirements-before.txt --no-deps --format json --output evidence/audit/python-before-pip-audit.json --progress-spinner off
+          echo $? > evidence/audit/python-before-pip-audit-exit-code.txt
+          python -m pip_audit -r samples/python/requirements-after.txt --no-deps --format json --output evidence/audit/python-after-pip-audit.json --progress-spinner off
+          echo $? > evidence/audit/python-after-pip-audit-exit-code.txt
+          set -e
+
+      - name: Create evidence summary
+        run: |
+          {
+            echo "# SBOM lab evidence summary"
+            echo
+            echo "Generated on: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "## Files"
+            echo
+            echo "- evidence/sbom/python-before.cdx.json"
+            echo "- evidence/sbom/python-after.cdx.json"
+            echo "- evidence/audit/python-before-pip-audit.json"
+            echo "- evidence/audit/python-after-pip-audit.json"
+            echo
+            echo "## pip-audit exit codes"
+            echo
+            echo "- before: $(cat evidence/audit/python-before-pip-audit-exit-code.txt)"
+            echo "- after: $(cat evidence/audit/python-after-pip-audit-exit-code.txt)"
+            echo
+            echo "Exit code 1 means vulnerabilities were detected. This lab stores that as evidence rather than failing the workflow."
+          } > evidence/audit/summary.md
+
+      - name: Upload evidence artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-lab-python-evidence
+          path: |
+            evidence/sbom/*.json
+            evidence/audit/*.json
+            evidence/audit/*.txt
+            evidence/audit/summary.md
+          if-no-files-found: error

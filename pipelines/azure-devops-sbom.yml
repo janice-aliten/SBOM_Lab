@@ -1,0 +1,45 @@
+# Azure DevOps Server reference pipeline for Python SBOM and vulnerability evidence.
+# Intended for a Windows self-hosted build agent with Python available in PATH.
+# Adapt paths and artifact handling to your on-premises Azure DevOps Server version.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - samples/python/*.txt
+      - requirements-tools.txt
+      - pipelines/azure-devops-sbom.yml
+
+pool:
+  name: Default
+
+steps:
+  - powershell: |
+      python -m pip install --quiet --no-cache-dir -r requirements-tools.txt
+    displayName: 'Install SBOM lab tools'
+
+  - powershell: |
+      New-Item -ItemType Directory -Force -Path "$(Build.ArtifactStagingDirectory)\sbom" | Out-Null
+      python -m cyclonedx_py requirements "samples/python/requirements-before.txt" --of JSON --outfile "$(Build.ArtifactStagingDirectory)\sbom\python-before.cdx.json"
+      python -m cyclonedx_py requirements "samples/python/requirements-after.txt" --of JSON --outfile "$(Build.ArtifactStagingDirectory)\sbom\python-after.cdx.json"
+    displayName: 'Generate CycloneDX SBOM files'
+
+  - powershell: |
+      New-Item -ItemType Directory -Force -Path "$(Build.ArtifactStagingDirectory)\audit" | Out-Null
+
+      python -m pip_audit -r "samples/python/requirements-before.txt" --no-deps --format json --output "$(Build.ArtifactStagingDirectory)\audit\python-before-pip-audit.json" --progress-spinner off
+      $beforeExit = $LASTEXITCODE
+      Set-Content -Path "$(Build.ArtifactStagingDirectory)\audit\python-before-pip-audit-exit-code.txt" -Value $beforeExit
+      if ($beforeExit -gt 1) { throw "pip-audit failed unexpectedly for before input with exit code $beforeExit" }
+
+      python -m pip_audit -r "samples/python/requirements-after.txt" --no-deps --format json --output "$(Build.ArtifactStagingDirectory)\audit\python-after-pip-audit.json" --progress-spinner off
+      $afterExit = $LASTEXITCODE
+      Set-Content -Path "$(Build.ArtifactStagingDirectory)\audit\python-after-pip-audit-exit-code.txt" -Value $afterExit
+      if ($afterExit -gt 1) { throw "pip-audit failed unexpectedly for after input with exit code $afterExit" }
+    displayName: 'Run pip-audit evidence scan'
+
+  - publish: '$(Build.ArtifactStagingDirectory)'
+    artifact: 'python-sbom-vulnerability-evidence'
+    displayName: 'Publish SBOM and audit evidence'

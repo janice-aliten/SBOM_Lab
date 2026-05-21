@@ -1,0 +1,14 @@
+# Python SBOM lab — after (updated)
+#
+# Updated versions matching the same package families as requirements-before.txt.
+# "After" does not imply fully secure — verify current advisories at runtime.
+# This file is used for before/after SBOM comparison in Dependency-Track.
+
+requests==2.32.3
+urllib3==2.2.2
+Jinja2==3.1.4
+PyYAML==6.0.2
+Pillow==10.4.0
+setuptools==70.3.0
+certifi==2024.7.4
+idna==3.7
